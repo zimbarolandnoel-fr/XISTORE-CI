@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Xiaomi Abidjan - Agent readiness
- * Description: Makes xiaomiabidjan.ci usable by AI agents: WebMCP tools, an MCP endpoint and server card, a URL sitemap with lastmod, llms.txt, Markdown for Accept: text/markdown, Content-Signal in robots.txt, a visible homepage heading and legal links, and an Organization address.
+ * Description: Makes xiaomiabidjan.ci usable by AI agents: WebMCP tools, an MCP endpoint and server card, a URL sitemap with lastmod, llms.txt, Markdown for Accept: text/markdown, Content-Signal in robots.txt, a visible homepage heading and legal links, an Organization address, and Offer prices (XOF) in the homepage JSON-LD.
  * Version: 1.0.0
  * Author: Xiaomi Abidjan
  */
@@ -419,6 +419,82 @@ add_filter('wpseo_schema_graph', static function ($graph) {
     }
     unset($node);
     return $graph;
+});
+
+/* ------------------------------------------------------------------ *
+ * Prices in structured data: the homepage lists featured products as
+ * an ItemList, each Product with an Offer that has price and currency.
+ * Prices are already in the HTML; this makes them machine-readable from
+ * the homepage's own JSON-LD, without needing a product page visit.
+ * ------------------------------------------------------------------ */
+
+const XACI_AR_FEATURED_CACHE = 'xaci_ar_featured_offers';
+
+function xaci_ar_featured_offers(): array
+{
+    $cached = get_transient(XACI_AR_FEATURED_CACHE);
+    if (is_array($cached)) {
+        return $cached;
+    }
+
+    $items = [];
+    if (function_exists('wc_get_products')) {
+        $products = wc_get_products([
+            'status'  => 'publish',
+            'limit'   => 12,
+            'orderby' => 'menu_order',
+            'order'   => 'ASC',
+        ]);
+        foreach ($products as $product) {
+            $price = $product->get_price();
+            if ($price === '' || (float) $price <= 0) {
+                continue;
+            }
+            $items[] = [
+                '@type'    => 'ListItem',
+                'position' => count($items) + 1,
+                'item'     => [
+                    '@type'  => 'Product',
+                    'name'   => $product->get_name(),
+                    'url'    => get_permalink($product->get_id()),
+                    'offers' => [
+                        '@type'         => 'Offer',
+                        'price'         => (float) $price,
+                        'priceCurrency' => xaci_ar_business()['currency'],
+                        'availability'  => $product->is_in_stock()
+                            ? 'https://schema.org/InStock'
+                            : 'https://schema.org/OutOfStock',
+                        'url'           => get_permalink($product->get_id()),
+                        'seller'        => ['@type' => 'Organization', 'name' => xaci_ar_business()['name']],
+                    ],
+                ],
+            ];
+        }
+    }
+
+    set_transient(XACI_AR_FEATURED_CACHE, $items, HOUR_IN_SECONDS);
+    return $items;
+}
+
+add_filter('wpseo_schema_graph', static function ($graph) {
+    if (!is_array($graph) || !is_front_page()) {
+        return $graph;
+    }
+    $items = xaci_ar_featured_offers();
+    if ($items) {
+        $graph[] = [
+            '@type'           => 'ItemList',
+            '@id'             => home_url('/#featured-products'),
+            'name'            => 'Produits Xiaomi à Abidjan (prix en FCFA)',
+            'numberOfItems'   => count($items),
+            'itemListElement' => $items,
+        ];
+    }
+    return $graph;
+}, 20);
+
+add_action('save_post_product', static function () {
+    delete_transient(XACI_AR_FEATURED_CACHE);
 });
 
 /* ------------------------------------------------------------------ *

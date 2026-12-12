@@ -23,6 +23,7 @@ A WordPress must-use plugin that addresses the ten agent-readiness findings for 
 | 8 | Well-formed llms.txt | Served by the plugin with a `# Xiaomi Abidjan` title, a `> ` summary and linked sections (after step 2 above). |
 | 9 | Markdown for agents | Homepage with `Accept: text/markdown` returns `text/markdown`. Responses send `Vary: Accept`. |
 | 10 | Organization address | Yoast's Organization node gets `address`, `telephone` and `email`, taken from the same facts as the LocalBusiness node. |
+| 11 | Prices without JavaScript | Prices are already in the homepage HTML. The homepage JSON-LD gets an `ItemList` of up to 12 WooCommerce products, each with an `Offer` that has `price` and `priceCurrency: XOF`. Cached for an hour; cleared when a product is saved. |
 
 ## Choices to review
 
